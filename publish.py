@@ -200,19 +200,23 @@ def main() -> None:
 
 
 def main_reel(folder: Path, base_url: str, force: bool) -> None:
-    """python publish.py --reel out/<날짜>/reel <공개 URL 접두어>"""
-    date_s = folder.parts[-2]
-    marker = ROOT / "posted" / f"{date_s}-reel.json"
+    """python publish.py --reel out/<날짜>/<reel|dream_am|dream_pm> <공개 URL 접두어>"""
+    date_s, slot = folder.parts[-2], folder.name
+    marker = ROOT / "posted" / f"{date_s}-{slot}.json"
     if marker.exists() and not force:
         print(f"이미 게시됨({marker.name}) – 중복 게시 방지로 건너뜁니다.")
         return
     caption = (folder / "caption.txt").read_text(encoding="utf-8")
     cover = folder / "cover.jpg"
     cover_url = base_url + cover.as_posix() if cover.exists() else None
-    print(f"[reel] {date_s} 릴스 게시 시작")
+    print(f"[{slot}] {date_s} 릴스 게시 시작")
     media_id = publish_reel(video_urls(base_url, (folder / "reel.mp4").as_posix()), caption, cover_url)
     marker.parent.mkdir(exist_ok=True)
-    marker.write_text(json.dumps({"date": date_s, "slot": "reel", "media_id": media_id}), encoding="utf-8")
+    rec = {"date": date_s, "slot": slot, "media_id": media_id}
+    meta = folder / "meta.json"   # 꿈해몽: 사용한 꿈 번호·키워드 (다음 선택에서 제외)
+    if meta.exists():
+        rec.update({k: v for k, v in json.loads(meta.read_text(encoding="utf-8")).items() if k != "date"})
+    marker.write_text(json.dumps(rec, ensure_ascii=False), encoding="utf-8")
     print("릴스 게시 완료 media_id =", media_id)
 
 

@@ -1,0 +1,167 @@
+name: 꿈해몽 릴스 게시
+
+on:
+  schedule:
+    # cron은 UTC 기준. 예약 실행이 늦게 시작되는 경우가 많아 1시간 30분 먼저 시작해 두고 정각까지 기다립니다.
+    - cron: "0 22 * * *"    # 07:00 KST 시작 → 08:30 길몽 모음
+    - cron: "0 11 * * *"    # 20:00 KST 시작 → 22:00 꿈 퀴즈
+    # 백업 실행: 위 실행이 실패·누락됐을 때만 게시 (이미 게시됐으면 바로 종료)
+    - cron: "40 0 * * *"    # 09:40 KST 길몽 모음 백업
+    - cron: "10 14 * * *"   # 23:10 KST 꿈 퀴즈 백업
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: "am = 길몽 모음, pm = 꿈 퀴즈"
+        type: choice
+        options: [am, pm]
+        default: am
+      publish:
+        description: "인스타그램에 실제로 게시"
+        type: boolean
+        default: false
+      force:
+        description: "이미 게시된 슬롯이어도 다시 게시"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: post-dream
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      TZ: Asia/Seoul
+      FONT_SANS: https://raw.githubusercontent.com/google/fonts/b38c5c93af322c45f633e17ac440ec1e6c94d489/ofl/notosanskr/NotoSansKR%5Bwght%5D.ttf
+      FONT_SERIF: https://raw.githubusercontent.com/google/fonts/8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5/ofl/notoserifkr/NotoSerifKR%5Bwght%5D.ttf
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: 폰트 캐시
+        uses: actions/cache@v6
+        with:
+          path: fonts
+          key: fonts-noto-kr-v1
+
+      - name: 패키지·폰트 설치
+        run: |
+          pip install -r requirements.txt
+          command -v ffmpeg >/dev/null || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg)
+          mkdir -p fonts
+          [ -s fonts/NotoSansKR-VF.ttf ]  || curl -sfL --retry 5 --retry-delay 10 -o fonts/NotoSansKR-VF.ttf  "$FONT_SANS"
+          [ -s fonts/NotoSerifKR-VF.ttf ] || curl -sfL --retry 5 --retry-delay 10 -o fonts/NotoSerifKR-VF.ttf "$FONT_SERIF"
+
+      - name: 슬롯 결정
+        id: slot
+        run: |
+          case "${{ github.event.schedule }}" in
+            "0 22 * * *")  echo "slot=am" >> "$GITHUB_OUTPUT"; echo "publish=true" >> "$GITHUB_OUTPUT"; echo "wait=08:30" >> "$GITHUB_OUTPUT" ;;
+            "0 11 * * *")  echo "slot=pm" >> "$GITHUB_OUTPUT"; echo "publish=true" >> "$GITHUB_OUTPUT"; echo "wait=22:00" >> "$GITHUB_OUTPUT" ;;
+            "40 0 * * *")  echo "slot=am" >> "$GITHUB_OUTPUT"; echo "publish=true" >> "$GITHUB_OUTPUT"; echo "wait=" >> "$GITHUB_OUTPUT" ;;
+            "10 14 * * *") echo "slot=pm" >> "$GITHUB_OUTPUT"; echo "publish=true" >> "$GITHUB_OUTPUT"; echo "wait=" >> "$GITHUB_OUTPUT" ;;
+            *)             echo "slot=${{ inputs.slot }}" >> "$GITHUB_OUTPUT"; echo "publish=${{ inputs.publish }}" >> "$GITHUB_OUTPUT"; echo "wait=" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: 이미 게시됐는지 확인
+        id: done
+        run: |
+          today=$(python -c "import datetime as d; print(d.date.today().isoformat())")
+          if [ -f "posted/${today}-dream_${{ steps.slot.outputs.slot }}.json" ] && [ "${{ inputs.force }}" != "true" ]; then
+            echo "이미 게시됨 – 종료합니다."; echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 릴스 생성
+        id: build
+        if: steps.done.outputs.skip != 'true'
+        run: python dream_reel.py "${{ steps.slot.outputs.slot }}"
+
+      - name: 영상 공개 URL 준비 (cdn-dream 브랜치)
+        id: cdn
+        if: steps.done.outputs.skip != 'true'
+        run: |
+          OUT="${{ steps.build.outputs.reel }}"
+          rm -rf /tmp/cdn && mkdir -p "/tmp/cdn/$OUT" && cp "$OUT"/* "/tmp/cdn/$OUT/"
+          cd /tmp/cdn
+          git init -q -b cdn-dream
+          git -c user.name="unse-bot" -c user.email="unse-bot@users.noreply.github.com" add .
+          git -c user.name="unse-bot" -c user.email="unse-bot@users.noreply.github.com" commit -qm "dream $OUT"
+          for i in 1 2 3; do
+            git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" cdn-dream && break
+            sleep 15
+          done
+          SHA=$(git rev-parse HEAD)
+          BASE="https://raw.githubusercontent.com/${{ github.repository }}/$SHA/"
+          for i in $(seq 1 12); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" "${BASE}${OUT}/cover.jpg")
+            [ "$code" = "200" ] && break
+            echo "파일 주소 대기 중($code)"; sleep 10
+          done
+          curl -s -o /dev/null -w "jsDelivr 영상 %{http_code} %{content_type}\n" \
+            "https://cdn.jsdelivr.net/gh/${{ github.repository }}@$SHA/$OUT/reel.mp4" || true
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+
+      - name: 미리보기 영상 보관
+        if: steps.done.outputs.skip != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: dream-${{ steps.slot.outputs.slot }}
+          path: ${{ steps.build.outputs.reel }}
+          retention-days: 14
+
+      - name: 토큰 확인 (게시 없는 테스트 실행)
+        if: steps.done.outputs.skip != 'true' && steps.slot.outputs.publish != 'true'
+        env:
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          GRAPH_HOST: ${{ vars.GRAPH_HOST }}
+          GRAPH_VERSION: ${{ vars.GRAPH_VERSION }}
+        run: python publish.py --check
+
+      - name: 게시 시각까지 대기
+        if: steps.done.outputs.skip != 'true' && steps.slot.outputs.wait != '' && steps.slot.outputs.publish == 'true'
+        run: |
+          python - <<'EOF'
+          import time, datetime as dt
+          now = dt.datetime.now()
+          h, m = map(int, "${{ steps.slot.outputs.wait }}".split(":"))
+          target = now.replace(hour=h, minute=m, second=0, microsecond=0)
+          sec = (target - now).total_seconds()
+          print(f"현재 {now:%H:%M:%S}, {max(0, int(sec))}초 대기")
+          if 0 < sec < 3 * 3600:
+              time.sleep(sec)
+          EOF
+
+      - name: 인스타그램 게시
+        if: steps.done.outputs.skip != 'true' && steps.slot.outputs.publish == 'true'
+        env:
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          GRAPH_HOST: ${{ vars.GRAPH_HOST }}
+          GRAPH_VERSION: ${{ vars.GRAPH_VERSION }}
+        run: python publish.py --reel "${{ steps.build.outputs.reel }}" "${{ steps.cdn.outputs.base }}" ${{ inputs.force && '--force' || '' }}
+
+      - name: 게시 기록 저장 (중복 방지·사용한 꿈 기록)
+        if: always() && steps.done.outputs.skip != 'true' && steps.slot.outputs.publish == 'true'
+        run: |
+          git config user.name "unse-bot"
+          git config user.email "unse-bot@users.noreply.github.com"
+          git add posted
+          git diff --cached --quiet && exit 0
+          git commit -qm "posted ${{ steps.build.outputs.reel }}"
+          for i in 1 2 3 4 5; do
+            git pull -q --rebase origin main && git push -q && exit 0
+            sleep 10
+          done
+          echo "게시 기록 저장 실패" && exit 1

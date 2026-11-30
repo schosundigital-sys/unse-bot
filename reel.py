@@ -155,6 +155,7 @@ class El:
     t0: float          # 등장 시작 (장면 기준)
     anim: str = "pop"  # pop | fade | up | stamp | spin
     dur: float = 0.32
+    t1: float | None = None  # 지정하면 이 시각에 사라짐 (카운트다운 숫자 등)
 
 
 @dataclass
@@ -178,12 +179,13 @@ def ease_out(x: float) -> float:
 
 
 class Frames:
-    def __init__(self, seed: int):
+    def __init__(self, seed: int, top=BG_TOP, bottom=BG_BOTTOM, dot=GOLD):
         self.rnd = random.Random(seed)
+        self.dot = dot
         g = Image.new("RGB", (1, H))
         for y in range(H):
             k = y / (H - 1)
-            g.putpixel((0, y), tuple(int(a + (b - a) * k) for a, b in zip(BG_TOP, BG_BOTTOM)))
+            g.putpixel((0, y), tuple(int(a + (b - a) * k) for a, b in zip(top, bottom)))
         self.base = g.resize((W, H)).convert("RGBA")
         vig = Image.new("L", (W, H), 0)
         ImageDraw.Draw(vig).ellipse([-260, 120, W + 260, H - 120], fill=255)
@@ -230,7 +232,7 @@ class Frames:
             yy = (y - t * sp) % H
             xx = x + math.sin(t * 0.8 + ph) * 12
             a = int(70 + 60 * math.sin(t * 2 + ph))
-            d.ellipse([xx - r, yy - r, xx + r, yy + r], fill=(*GOLD, a))
+            d.ellipse([xx - r, yy - r, xx + r, yy + r], fill=(*self.dot, a))
         return im
 
 
@@ -254,6 +256,8 @@ def place(frame: Image.Image, e: El, st: float, out_a: float) -> None:
         img = img.rotate(-st * 22, resample=Image.BICUBIC)
     else:  # fade
         a = p
+    if e.t1 is not None:
+        a *= min(1.0, max(0.0, (e.t1 - st) / 0.15))
     a *= out_a
     if a <= 0.01:
         return
@@ -397,12 +401,10 @@ def caption(d: date, info) -> str:
     return "\n".join(lines)
 
 
-def build(d: date, style: str = BGM_STYLE) -> Path:
-    seed = d.toordinal()
-    scenes, info = build_scenes(d, seed)
-    out = ROOT / "out" / d.isoformat() / "reel"
+def encode(scenes: list[Scene], out: Path, seed: int, style: str = BGM_STYLE, cover_at: tuple[int, float] = (0, 2.0),
+           frames: "Frames | None" = None, bar=GOLD) -> float:
+    """장면 목록 → out/reel.mp4 + out/cover.jpg. 영상 길이(초)를 돌려줌."""
     out.mkdir(parents=True, exist_ok=True)
-
     starts, t = [], 0.0
     for sc in scenes:
         starts.append(t)
@@ -420,9 +422,8 @@ def build(d: date, style: str = BGM_STYLE) -> Path:
            "-c:a", "aac", "-b:a", "160k", "-ar", "44100", "-ac", "2",
            "-shortest", "-movflags", "+faststart", str(mp4)]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
-    fr = Frames(seed)
+    fr = frames or Frames(seed)
     n = int(total * FPS)
-    cover_at = (0, 2.0)  # 훅 화면이 다 나타난 순간
     for i in range(n):
         t = i / FPS
         k = max(j for j, s in enumerate(starts) if s <= t + 1e-9)
@@ -434,7 +435,7 @@ def build(d: date, style: str = BGM_STYLE) -> Path:
         # 진행 바
         dr = ImageDraw.Draw(frame)
         dr.rectangle([0, 0, W, 10], fill=(255, 255, 255, 40))
-        dr.rectangle([0, 0, int(W * (t + 1 / FPS) / total), 10], fill=(*GOLD, 255))
+        dr.rectangle([0, 0, int(W * (t + 1 / FPS) / total), 10], fill=(*bar, 255))
         rgb = frame.convert("RGB")
         if k == cover_at[0] and abs(st - cover_at[1]) < 0.5 / FPS:
             rgb.save(out / "cover.jpg", "JPEG", quality=92)
@@ -443,9 +444,16 @@ def build(d: date, style: str = BGM_STYLE) -> Path:
     if proc.wait() != 0:
         raise RuntimeError("ffmpeg 인코딩 실패")
     wav.unlink(missing_ok=True)
+    return total
 
+
+def build(d: date, style: str = BGM_STYLE) -> Path:
+    seed = d.toordinal()
+    scenes, info = build_scenes(d, seed)
+    out = ROOT / "out" / d.isoformat() / "reel"
+    total = encode(scenes, out, seed, style)
     (out / "caption.txt").write_text(caption(d, info), encoding="utf-8")
-    mb = mp4.stat().st_size / 1e6
+    mb = (out / "reel.mp4").stat().st_size / 1e6
     print(f"[reel] {d} {total:.1f}초 {mb:.1f}MB → {out.relative_to(ROOT).as_posix()}")
     return out
 
