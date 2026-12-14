@@ -2,13 +2,20 @@ name: 운세 카드 게시
 
 on:
   schedule:
-    # cron은 UTC 기준. 예약 실행이 실제로 40분 이상 늦게 시작되는 경우가 많아
-    # 2시간 먼저 시작해 두고 정각까지 기다렸다가 게시합니다.
-    - cron: "0 20 * * *"    # 05:00 KST 시작 → 07:00 오늘의 운세(출생연도별) + 릴스
-    - cron: "30 6 * * *"    # 15:30 KST 시작 → 17:30 내일의 운세(띠별)
-    # 백업 실행: 위 실행이 실패·누락됐을 때만 게시 (이미 게시됐으면 바로 종료)
-    - cron: "10 23 * * *"   # 08:10 KST 오늘의 운세·릴스 백업
-    - cron: "40 9 * * *"    # 18:40 KST 내일의 운세 백업
+    # cron은 UTC 기준. GitHub 예약 실행은 몇 시간씩 늦게 시작되거나 빠지기도 해서
+    # 게시 2시간 반 전부터 40분 간격으로 여러 번 걸어 둡니다 (정각 :00은 몰려서 더 늦으므로 피함).
+    # 먼저 시작된 실행이 정각까지 기다렸다 게시하고, 나머지는 이미 게시된 걸 보고 바로 끝납니다.
+    # 게시 시각보다 2시간 넘게 늦게 시작된 실행은 엉뚱한 시각 게시를 막기 위해 건너뜁니다.
+    - cron: "33 19 * * *"   # 04:33 KST → 07:00 오늘의 운세 + 릴스
+    - cron: "13 20 * * *"   # 05:13
+    - cron: "53 20 * * *"   # 05:53
+    - cron: "33 21 * * *"   # 06:33
+    - cron: "47 22 * * *"   # 07:47 백업
+    - cron: "7 6 * * *"     # 15:07 KST → 17:30 내일의 운세
+    - cron: "47 6 * * *"    # 15:47
+    - cron: "27 7 * * *"    # 16:27
+    - cron: "7 8 * * *"     # 17:07
+    - cron: "17 9 * * *"    # 18:17 백업
   workflow_dispatch:
     inputs:
       slot:
@@ -69,10 +76,10 @@ jobs:
         id: slot
         run: |
           EV="${{ github.event_name }}"
-          case "${{ github.event.schedule }}" in
-            "0 20 * * *"|"10 23 * * *") slot=morning ;;
-            "30 6 * * *"|"40 9 * * *")  slot=evening ;;
-            *)                          slot="${{ inputs.slot }}" ;;
+          case "$(echo "${{ github.event.schedule }}" | cut -d' ' -f2)" in
+            19|20|21|22) slot=morning ;;
+            6|7|8|9) slot=evening ;;
+            *) slot="${{ inputs.slot }}" ;;
           esac
           case "$slot" in evening) plan=17:30 ;; *) plan=07:00 ;; esac
           if [ "$EV" = "schedule" ]; then publish=true; wait=$plan
@@ -94,6 +101,8 @@ jobs:
       - name: 이미 게시됐는지 확인
         id: done
         run: |
+          # 대기 중에 다른 실행이 이미 게시했을 수 있으니 최신 게시 기록을 받아 확인
+          git fetch -q origin main && git checkout -q origin/main -- posted/ || true
           SLOT="${{ steps.slot.outputs.slot }}"
           today=$(python -c "import datetime as d; print(d.date.today().isoformat())")
           tomorrow=$(python -c "import datetime as d; print((d.date.today()+d.timedelta(days=1)).isoformat())")
