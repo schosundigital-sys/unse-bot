@@ -23,6 +23,10 @@ on:
         description: "이미 게시된 슬롯이어도 다시 게시"
         type: boolean
         default: false
+      wait:
+        description: "이 시각(HH:MM, KST)까지 기다렸다 게시 – 외부 정각 예약이 사용"
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -64,17 +68,35 @@ jobs:
       - name: 슬롯 결정
         id: slot
         run: |
+          EV="${{ github.event_name }}"
           case "${{ github.event.schedule }}" in
-            "0 22 * * *")  echo "slot=am" >> "$GITHUB_OUTPUT"; echo "publish=true" >> "$GITHUB_OUTPUT"; echo "wait=08:30" >> "$GITHUB_OUTPUT" ;;
-            "0 11 * * *")  echo "slot=pm" >> "$GITHUB_OUTPUT"; echo "publish=true" >> "$GITHUB_OUTPUT"; echo "wait=22:00" >> "$GITHUB_OUTPUT" ;;
-            "40 0 * * *")  echo "slot=am" >> "$GITHUB_OUTPUT"; echo "publish=true" >> "$GITHUB_OUTPUT"; echo "wait=" >> "$GITHUB_OUTPUT" ;;
-            "10 14 * * *") echo "slot=pm" >> "$GITHUB_OUTPUT"; echo "publish=true" >> "$GITHUB_OUTPUT"; echo "wait=" >> "$GITHUB_OUTPUT" ;;
-            *)             echo "slot=${{ inputs.slot }}" >> "$GITHUB_OUTPUT"; echo "publish=${{ inputs.publish }}" >> "$GITHUB_OUTPUT"; echo "wait=" >> "$GITHUB_OUTPUT" ;;
+            "0 22 * * *"|"40 0 * * *")  slot=am ;;
+            "0 11 * * *"|"10 14 * * *") slot=pm ;;
+            *)                          slot="${{ inputs.slot }}" ;;
           esac
+          case "$slot" in pm) plan=22:00 ;; *) plan=08:30 ;; esac
+          if [ "$EV" = "schedule" ]; then publish=true; wait=$plan
+          else publish="${{ inputs.publish }}"; wait="${{ inputs.wait }}"; fi
+          # 예약(schedule) 실행은 GitHub 사정으로 몇 시간씩 늦게 시작되기도 함.
+          # 게시 예정 시각보다 3시간 넘게 이르거나 2시간 넘게 늦으면 엉뚱한 시각 게시를 막기 위해 건너뜀.
+          late=false
+          if [ "$EV" = "schedule" ]; then
+            late=$(python -c "
+          import datetime as d
+          now = d.datetime.now(); h, m = map(int, '$plan'.split(':'))
+          diff = (now - now.replace(hour=h, minute=m, second=0, microsecond=0)).total_seconds() / 60
+          print('true' if diff > 120 or diff < -180 else 'false')")
+          fi
+          echo "슬롯=$slot 예정=$plan 지금=$(date +%H:%M) 대기=$wait 시간초과=$late"
+          echo "slot=$slot" >> "$GITHUB_OUTPUT"; echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "wait=$wait" >> "$GITHUB_OUTPUT"; echo "late=$late" >> "$GITHUB_OUTPUT"
 
       - name: 이미 게시됐는지 확인
         id: done
         run: |
+          if [ "${{ steps.slot.outputs.late }}" = "true" ]; then
+            echo "예약 실행이 게시 시각과 너무 멀어 건너뜁니다."; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           today=$(python -c "import datetime as d; print(d.date.today().isoformat())")
           if [ -f "posted/${today}-dream_${{ steps.slot.outputs.slot }}.json" ] && [ "${{ inputs.force }}" != "true" ]; then
             echo "이미 게시됨 – 종료합니다."; echo "skip=true" >> "$GITHUB_OUTPUT"
