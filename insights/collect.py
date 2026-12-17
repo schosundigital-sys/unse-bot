@@ -129,5 +129,36 @@ def get_breakdown(uid: str, bd: str) -> dict:
         return {}
 
 
+def diagnose(out_path: Path, err: Exception) -> None:
+    """수집이 실패하면 원인 파악용 정보만 남김 (토큰 값은 남기지 않음)."""
+    d: dict = {"collected_at": datetime.now(timezone.utc).isoformat(), "fatal": str(err)[:500],
+               "token_prefix": TOKEN[:4], "token_len": len(TOKEN), "has_ig_user_id": bool(os.getenv("IG_USER_ID")),
+               "base": _base()}
+    for name, path, params in [("me", "me", {"fields": "id,name"}),
+                               ("permissions", "me/permissions", {}),
+                               ("accounts", "me/accounts", {"fields": "name,instagram_business_account{id,username}"})]:
+        try:
+            d[name] = get(path, **params)
+        except Exception as e:
+            d[name] = {"error": str(e)[:300]}
+    uid = os.getenv("IG_USER_ID")
+    if uid:
+        try:
+            d["ig_account"] = get(uid, fields="username")
+        except Exception as e:
+            d["ig_account"] = {"error": str(e)[:300]}
+    for host in ("graph.instagram.com",):
+        try:
+            r = requests.get(f"https://{host}/me", params={"fields": "id,username", "access_token": TOKEN}, timeout=30)
+            d[host] = r.json()
+        except Exception as e:
+            d[host] = {"error": str(e)[:200]}
+    out_path.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+    print("수집 실패 – 진단 정보 저장")
+
+
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:
+        diagnose(Path(sys.argv[1]), e)
