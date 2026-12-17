@@ -24,7 +24,6 @@ DRY = os.environ.get("DRY") == "1"
 # (워크플로, 슬롯, 게시 시각, 게시 기록 파일 이름의 날짜 보정(일), 기록 파일 접두)
 SLOTS = [
     ("post.yml", "morning", "07:00", 0, ""),
-    ("post.yml", "weather", "07:30", 0, ""),
     ("dream.yml", "am", "08:30", 0, "dream_"),
     ("post.yml", "evening", "17:30", 1, ""),
     ("dream.yml", "pm", "22:00", 0, "dream_"),
