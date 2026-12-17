@@ -38,6 +38,7 @@ on:
 
 permissions:
   contents: write
+  actions: write   # 게시 시계(clock.yml)가 멈췄으면 다시 살리기
 
 concurrency:
   group: post-dream
@@ -46,7 +47,7 @@ concurrency:
 jobs:
   post:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 180   # 게시 시각까지 기다리는 시간 포함
     env:
       TZ: Asia/Seoul
       FONT_SANS: https://raw.githubusercontent.com/google/fonts/b38c5c93af322c45f633e17ac440ec1e6c94d489/ofl/notosanskr/NotoSansKR%5Bwght%5D.ttf
@@ -72,6 +73,13 @@ jobs:
           mkdir -p fonts
           [ -s fonts/NotoSansKR-VF.ttf ]  || curl -sfL --retry 5 --retry-delay 10 -o fonts/NotoSansKR-VF.ttf  "$FONT_SANS"
           [ -s fonts/NotoSerifKR-VF.ttf ] || curl -sfL --retry 5 --retry-delay 10 -o fonts/NotoSerifKR-VF.ttf "$FONT_SERIF"
+
+      - name: 게시 시계 살리기 (멈춰 있을 때 대비, 이미 돌고 있으면 대기열에서 정리됨)
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run clock.yml --ref main -R "${{ github.repository }}"
 
       - name: 슬롯 결정
         id: slot

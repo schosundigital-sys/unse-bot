@@ -1,0 +1,31 @@
+name: 게시 시계
+
+# GitHub 예약 실행은 몇 시간씩 늦어서, 이 워크플로가 계속 돌며 게시 20분 전에 게시 워크플로를 직접 실행합니다.
+# 한 번에 최대 5시간 30분 돌고 자기 자신을 다시 실행해 이어 갑니다 (clock.py).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [clock.py, .github/workflows/clock.yml]
+  schedule:
+    # 시계가 어떤 이유로 끊겼을 때 다시 살리는 용도. 이미 돌고 있으면 대기열에서 정리됨.
+    - cron: "23 */3 * * *"
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: clock
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+      - name: 시계
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 clock.py
