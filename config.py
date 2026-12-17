@@ -1,7 +1,7 @@
 """하루 게시 슬롯 설정.
 실제 실행 시각은 .github/workflows/post.yml 의 cron(UTC)이 정합니다.
   morning : 매일 07:00 KST  오늘의 운세 날씨 (weather.py – 12띠를 맑음·구름 조금·흐림·비로 나눈 5장)
-  evening : 매일 17:30 KST  내일의 운세 (띠별)
+  evening : 매일 17:30 KST  내일은 이렇게 해보세요 (advice.py – 띠별 대인운·처세 7장, 자체 규칙)
 """
 
 SLOTS = {
@@ -12,9 +12,10 @@ SLOTS = {
         theme="hanji",   # (kind="yearly" 일 때만 쓰임)
     ),
     "evening": dict(
-        day_offset=1, kind="zodiac", zodiacs=range(0, 12), per_card=3,
+        day_offset=1, kind="advice",   # 예전 띠별 운세 카드로 되돌리려면 kind="zodiac"
+        zodiacs=range(0, 12), per_card=3,
         title="내일의 운세", subtitle="띠별 운세",
-        theme="navy",    # 저녁: 남색 바탕 + 금색
+        theme="navy",    # (kind="zodiac" 일 때만 쓰임)
     ),
 }
 
