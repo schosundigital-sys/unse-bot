@@ -72,6 +72,9 @@ def _wait(container_id: str, timeout: int = 300) -> None:
     raise TimeoutError(f"컨테이너 {container_id} 처리 시간 초과")
 
 
+UNSE_IG_ID = "17841433482825315"  # @unse_official 인스타 비즈니스 계정 ID (공개 정보)
+
+
 def find_ig_user_id(username: str = "unse_official") -> str:
     """IG_USER_ID가 없으면 토큰으로 연결된 페이지에서 인스타 계정 ID를 찾습니다."""
     r = _call("GET", "me/accounts", fields="name,instagram_business_account{id,username}")
@@ -79,6 +82,10 @@ def find_ig_user_id(username: str = "unse_official") -> str:
     for a in found:
         if a.get("username") == username:
             return a["id"]
+    if username == "unse_official":
+        # 페이지 권한(pages_show_list)이 없는 시스템 사용자 토큰이면 목록이 비어 있음 → 알려진 계정 ID 사용
+        print("  토큰으로 페이지 목록을 못 읽어 @unse_official 계정 ID를 직접 사용합니다.")
+        return UNSE_IG_ID
     raise RuntimeError(f"@{username} 계정을 찾지 못했습니다. 토큰에 연결된 계정: {[a.get('username') for a in found]}")
 
 
