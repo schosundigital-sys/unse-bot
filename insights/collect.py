@@ -141,12 +141,14 @@ def diagnose(out_path: Path, err: Exception) -> None:
             d[name] = get(path, **params)
         except Exception as e:
             d[name] = {"error": str(e)[:300]}
-    uid = os.getenv("IG_USER_ID")
-    if uid:
+    uid = os.getenv("IG_USER_ID") or "17841433482825315"  # @unse_official
+    for name, path, params in [("ig_account", uid, {"fields": "username,followers_count"}),
+                               ("ig_media", f"{uid}/media", {"fields": "id,timestamp", "limit": 2}),
+                               ("ig_insights", f"{uid}/insights", {"metric": "reach", "period": "day"})]:
         try:
-            d["ig_account"] = get(uid, fields="username")
+            d[name] = get(path, **params)
         except Exception as e:
-            d["ig_account"] = {"error": str(e)[:300]}
+            d[name] = {"error": str(e)[:300]}
     for host in ("graph.instagram.com",):
         try:
             r = requests.get(f"https://{host}/me", params={"fields": "id,username", "access_token": TOKEN}, timeout=30)
