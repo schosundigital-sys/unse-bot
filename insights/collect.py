@@ -63,7 +63,7 @@ def try_metrics(path: str, sets: list[str], **extra) -> dict:
 
 def main() -> None:
     out_path = Path(sys.argv[1])
-    uid = os.getenv("IG_USER_ID") or find_ig_user_id()
+    uid = os.getenv("IG_USER_ID") or "17841433482825315"  # @unse_official
     now = datetime.now(timezone.utc)
     report: dict = {"collected_at": now.isoformat()}
 
