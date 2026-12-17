@@ -8,6 +8,8 @@ from datetime import date
 
 import requests
 
+import spell
+
 URL = "https://unsin.co.kr/unse/free/todaylinesc2/result?setDate={d}"
 UA = "Mozilla/5.0 (compatible; unse-card-bot/1.0)"
 
@@ -31,7 +33,7 @@ class Zodiac:
 def _clean(s: str) -> str:
     s = re.sub(r"<[^>]+>", " ", s)
     s = html.unescape(s)
-    return re.sub(r"\s+", " ", s).strip()
+    return spell.fix(re.sub(r"\s+", " ", s).strip())  # 원문의 맞춤법·띄어쓰기 오류 교정
 
 
 def parse(page: str) -> list[Zodiac]:
