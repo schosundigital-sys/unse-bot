@@ -68,6 +68,15 @@ def main() -> None:
     report: dict = {"collected_at": now.isoformat()}
 
     report["account"] = get(uid, fields="username,followers_count,follows_count,media_count")
+    # 토큰에 들어 있는 권한 목록 (토큰 값 자체는 저장하지 않음)
+    try:
+        report["permissions"] = {p["permission"]: p["status"] for p in get("me/permissions").get("data", [])}
+    except Exception as e:
+        report["permissions"] = {"error": str(e)[:200]}
+    try:
+        report["token_owner"] = get("me", fields="id,name")
+    except Exception as e:
+        report["token_owner"] = {"error": str(e)[:200]}
 
     # 계정 일별 지표 (최근 30일, API 한도상 30일 단위)
     since, until = int((now - timedelta(days=29)).timestamp()), int(now.timestamp())
