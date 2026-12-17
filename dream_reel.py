@@ -1,6 +1,6 @@
 """꿈해몽 릴스 (1080×1920) – 하루 2편.
 
-  am (08:30) 길몽 모음 : "뱀 꿈 꿨다면 → 이건 길몽입니다" → 좋은 뱀 꿈 4개 (약 23초)
+  am (08:30) 길몽 모음 : "뱀 꿈 중에 횡재하는 꿈 따로 있습니다" → 좋은 뱀 꿈 4개, 마지막이 제일 좋은 꿈 (약 23초, dream_reel2.py)
   pm (22:00) 꿈 퀴즈   : "이 꿈, 길몽일까 흉몽일까?" → 3·2·1 → 정답·해석 → 같은 키워드 꿈 2개 더 (약 22초)
 
 사용법: python dream_reel.py am|pm [--date 2026-12-01]
@@ -171,9 +171,14 @@ def build_pm(seed: int):
 
 def build(slot: str, d: date, style: str = reel.BGM_STYLE) -> Path:
     seed = d.toordinal() * 2 + (1 if slot == "pm" else 0)
-    scenes, cap, meta = (build_pm if slot == "pm" else build_am)(seed)
     out = ROOT / "out" / d.isoformat() / f"dream_{slot}"
-    total = reel.encode(scenes, out, seed, style, cover_at=(0, 2.2), frames=frames(seed), bar=MOON)
+    if slot == "am":  # 아침편은 새 디자인 (dream_reel2.py: 흰 바탕, 꿈 그림, 결과로 시작하는 첫 화면)
+        import dream_reel2 as v2
+        scenes, cap, meta = v2.build_am(seed)
+        total = reel.encode(scenes, out, seed, style, cover_at=(0, 2.2), frames=v2.LightFrames(), bar=v2.VIO)
+    else:
+        scenes, cap, meta = build_pm(seed)
+        total = reel.encode(scenes, out, seed, style, cover_at=(0, 2.2), frames=frames(seed), bar=MOON)
     (out / "caption.txt").write_text(cap, encoding="utf-8")
     meta["date"] = d.isoformat()
     (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")

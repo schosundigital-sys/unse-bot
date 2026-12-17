@@ -138,12 +138,20 @@ def fetch() -> list[dict]:
     return out
 
 
+def _proof(t: str) -> str:
+    """맞춤법·띄어쓰기 교정 (운세 문장과 같은 규칙) + 마침표·쉼표 뒤 빠진 칸."""
+    import spell
+    t = spell.fix(t)
+    return re.sub(r"([가-힣])([.,])(?=[가-힣])", r"\1\2 ", t).strip()
+
+
 def load() -> list[Dream]:
     rows = json.loads(DATA.read_text(encoding="utf-8"))
     out = []
     for r in rows:
-        s = score_text(r["text"])
-        out.append(Dream(r["id"], r["category"], r["keyword"], r["title"], r["text"], s, label_of(r["text"], s)))
+        title, text = _proof(r["title"]), _proof(r["text"])
+        s = score_text(text)
+        out.append(Dream(r["id"], r["category"], r["keyword"], title, text, s, label_of(text, s)))
     return out
 
 
