@@ -28,6 +28,10 @@ def build(slot_name: str, base: date) -> tuple[list[Path], str, date]:
         import weather
         files, cap = weather.build(d, ROOT / "out" / d.isoformat() / slot_name)
         return files, cap, d
+    if slot["kind"] == "weekly":   # 일요일 낮: 다음 주 운세 날씨 + 달력 (weekly.py)
+        import weekly
+        files, cap = weekly.build(d, ROOT / "out" / d.isoformat() / slot_name)
+        return files, cap, d
     if slot["kind"] == "advice":   # 내일은 이렇게 해보세요 (advice.py) – 운세 사이트를 쓰지 않는 자체 규칙
         import advice
         files, cap = advice.build(d, ROOT / "out" / d.isoformat() / slot_name)

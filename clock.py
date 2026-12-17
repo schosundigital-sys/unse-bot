@@ -25,9 +25,11 @@ DRY = os.environ.get("DRY") == "1"
 SLOTS = [
     ("post.yml", "morning", "07:00", 0, ""),
     ("dream.yml", "am", "08:30", 0, "dream_"),
+    ("post.yml", "weekly", "12:00", 0, ""),     # 일요일만 (ONLY 참고)
     ("post.yml", "evening", "17:30", 1, ""),
     ("dream.yml", "pm", "22:00", 0, "dream_"),
 ]
+ONLY = {"weekly": 6}                 # 특정 요일에만 나가는 슬롯 (월=0 … 일=6)
 LEAD = dt.timedelta(minutes=20)      # 게시 몇 분 전에 실행시킬지 (영상 만들 시간)
 RUN = dt.timedelta(hours=5, minutes=30)
 CATCHUP = dt.timedelta(hours=4)      # 이 시간 안에 놓친 게시는 늦게라도 올림
@@ -81,6 +83,8 @@ def main() -> None:
     # 1) 놓친 게시 보충 / 이미 준비 시간 안에 들어온 게시는 바로 실행
     for day in (today - dt.timedelta(days=1), today):
         for s in SLOTS:
+            if ONLY.get(s[1], day.weekday()) != day.weekday():
+                continue
             t = at(day, s[2])
             if t - LEAD <= now < t + CATCHUP and not posted(day, s):
                 wait = s[2] if now < t else ""
@@ -90,6 +94,8 @@ def main() -> None:
     plan = []
     for day in (today, today + dt.timedelta(days=1)):
         for s in SLOTS:
+            if ONLY.get(s[1], day.weekday()) != day.weekday():
+                continue
             fire = at(day, s[2]) - LEAD
             if now < fire < end:
                 plan.append((fire, day, s))
