@@ -3,6 +3,7 @@
 사용법:
   python main.py morning                # 오늘 날짜 기준 생성만
   python main.py evening --date 2026-11-19
+  python main.py weather                # 운세 날씨 (weather.py)
   (게시는 publish.py 가 담당)
 """
 from __future__ import annotations
@@ -21,6 +22,10 @@ ROOT = Path(__file__).parent
 
 
 def build(slot_name: str, base: date) -> tuple[list[Path], str, date]:
+    if slot_name == "weather":  # 운세 날씨는 구성·디자인이 달라 별도 모듈
+        import weather
+        files, cap = weather.build(base, ROOT / "out" / base.isoformat() / slot_name)
+        return files, cap, base
     slot = config.SLOTS[slot_name]
     render.set_theme(slot.get("theme", "hanji"))
     d = base + timedelta(days=slot["day_offset"])
@@ -49,7 +54,7 @@ def build(slot_name: str, base: date) -> tuple[list[Path], str, date]:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("slot", choices=list(config.SLOTS))
+    ap.add_argument("slot", choices=[*config.SLOTS, "weather"])
     ap.add_argument("--date", help="기준 날짜 YYYY-MM-DD (기본: 오늘 KST)")
     a = ap.parse_args()
 

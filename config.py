@@ -2,6 +2,7 @@
 실제 실행 시각은 .github/workflows/post.yml 의 cron(UTC)이 정합니다.
   morning : 매일 07:00 KST  오늘의 운세 (출생연도별)
   evening : 매일 17:30 KST  내일의 운세 (띠별)
+  weather : 매일 12:00 KST  오늘의 운세 날씨 (weather.py 가 직접 만듦, 아래 SLOTS 에는 없음)
 """
 
 SLOTS = {

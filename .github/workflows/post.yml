@@ -19,9 +19,9 @@ on:
   workflow_dispatch:
     inputs:
       slot:
-        description: "게시할 슬롯 (reel = 오늘의 운세 릴스만)"
+        description: "게시할 슬롯 (reel = 오늘의 운세 릴스만, weather = 운세 날씨)"
         type: choice
-        options: [morning, evening, reel]
+        options: [morning, evening, reel, weather]
         default: morning
       publish:
         description: "인스타그램에 실제로 게시"
@@ -89,7 +89,7 @@ jobs:
             6|7|8|9) slot=evening ;;
             *) slot="${{ inputs.slot }}" ;;
           esac
-          case "$slot" in evening) plan=17:30 ;; *) plan=07:00 ;; esac
+          case "$slot" in evening) plan=17:30 ;; weather) plan=12:00 ;; *) plan=07:00 ;; esac
           if [ "$EV" = "schedule" ]; then publish=true; wait=$plan
           else publish="${{ inputs.publish }}"; wait="${{ inputs.wait }}"; fi
           # 예약(schedule) 실행은 GitHub 사정으로 몇 시간씩 늦게 시작되기도 함.
@@ -125,10 +125,11 @@ jobs:
                      [ -f "posted/${today}-reel.json" ] || reel=false ;;
             evening) [ -f "posted/${tomorrow}-evening.json" ] || card=false ;;
             reel)    [ -f "posted/${today}-reel.json" ] || reel=false ;;
+            weather) [ -f "posted/${today}-weather.json" ] || card=false ;;
           esac
           if [ "${{ inputs.force }}" = "true" ]; then
             [ "$SLOT" != "reel" ] && card=false
-            [ "$SLOT" != "evening" ] && reel=false
+            [ "$SLOT" != "evening" ] && [ "$SLOT" != "weather" ] && reel=false
           fi
           echo "카드 건너뜀=$card / 릴스 건너뜀=$reel"
           echo "card_skip=$card" >> "$GITHUB_OUTPUT"

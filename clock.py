@@ -25,6 +25,7 @@ DRY = os.environ.get("DRY") == "1"
 SLOTS = [
     ("post.yml", "morning", "07:00", 0, ""),
     ("dream.yml", "am", "08:30", 0, "dream_"),
+    ("post.yml", "weather", "12:00", 0, ""),
     ("post.yml", "evening", "17:30", 1, ""),
     ("dream.yml", "pm", "22:00", 0, "dream_"),
 ]
