@@ -23,7 +23,8 @@ from render import LOGO, font, wrap
 
 ROOT = Path(__file__).parent
 W, H = reel.W, reel.H
-PW = 900  # 상자 너비
+PW = 880  # 상자 너비
+MID = reel.W // 2  # 화면 정중앙 (예전 릴스는 오른쪽 버튼을 피해 520)
 INK, WHITE, GRAY = (28, 26, 30), (255, 255, 255), (105, 105, 115)
 TOM, VIO, TEAL, NAVY = (222, 84, 60), (124, 96, 190), (47, 127, 121), (36, 52, 92)
 T_LIL, T_MINT, T_PINK, T_SKY = (236, 230, 247), (220, 240, 234), (252, 226, 233), (222, 236, 248)
@@ -37,12 +38,27 @@ def payoff(text: str) -> str:
     return next((p for k, p in PAYOFF if k in text), "좋은 일 생기는 꿈")
 
 
-def para(text, size, width, weight=500, color=INK, lh=1.42, max_lines=4, center=False, kind="serif") -> Image.Image:
-    f = font(kind, size, weight)
+def balanced(text: str, f, width: int) -> list[str]:
+    """줄 수는 그대로 두고 줄 길이를 고르게 나눔 (마지막 줄에 한두 글자만 남는 것을 막음)."""
     lines = wrap(text, f, width)
-    if len(lines) > max_lines:
-        lines = lines[:max_lines]
-        lines[-1] = lines[-1].rstrip(" .") + "…"
+    if len(lines) < 2:
+        return lines
+    lo, hi = int(max(f.getlength(w) for w in text.split(" "))), width
+    while hi - lo > 8:  # 같은 줄 수가 나오는 가장 좁은 너비를 찾음
+        mid = (lo + hi) // 2
+        if len(wrap(text, f, mid)) <= len(lines):
+            hi = mid
+        else:
+            lo = mid
+    return wrap(text, f, hi)
+
+
+def para(text, size, width, weight=500, color=INK, lh=1.42, max_lines=4, center=True, kind="serif") -> Image.Image:
+    f = font(kind, size, weight)
+    while size > 30 and len(wrap(text, f, width)) > max_lines:  # 넘치면 자르지 않고 글자를 줄임
+        size -= 2
+        f = font(kind, size, weight)
+    lines = balanced(text, f, width)
     step = int(size * lh)
     im = Image.new("RGBA", (width, step * len(lines) + 8), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
@@ -58,7 +74,7 @@ def fit_text(text, size, weight, color, width, lo=70) -> Image.Image:
 
 
 def panel(items, bg, pad=52, gap=30, radius=56) -> Image.Image:
-    """색 상자 안에 그림들을 왼쪽 정렬로 쌓음."""
+    """색 상자 안에 그림들을 쌓음."""
     h = pad * 2 + sum(im.height for im in items) + gap * (len(items) - 1)
     im = Image.new("RGBA", (PW, h), (0, 0, 0, 0))
     ImageDraw.Draw(im).rounded_rectangle([0, 0, PW - 1, h - 1], radius=radius, fill=(*bg, 255))
@@ -155,11 +171,11 @@ def build_am(seed: int):
     items = [
         (kw_img(kw, 340), -1.0, "fade", 40),
         (text_img(f"{kw} 꿈 중에", 104, 900, INK, shadow=False), -1.0, "fade", 0),
-        (fit_text(pay, 150, 900, TOM, 900), -1.0, "fade", 10),
+        (fit_text(pay, 150, 900, TOM, PW), -1.0, "fade", 10),
         (text_img("따로 있습니다", 104, 900, INK, shadow=False), 0.35, "up", 70),
         (pill_img(f"{n}가지 중 마지막이 제일 좋은 꿈", 46, NAVY, WHITE, 800), 0.9, "pop", 0),
     ]
-    scenes.append(Scene(2.6, _stack(items, SAFE_TOP, SAFE_BOTTOM), kind="hook"))
+    scenes.append(Scene(2.6, _stack(items, SAFE_TOP, SAFE_BOTTOM, MID), kind="hook"))
 
     for i, d in enumerate(ds, 1):
         last = i == n
@@ -171,7 +187,7 @@ def build_am(seed: int):
             (para(d.title, 82, PW, 900, INK, lh=1.3, max_lines=3, center=True), 0.1, "up", 56),
             (body, 0.4, "up", 0),
         ]
-        scenes.append(Scene(4.4, _stack(items, SAFE_TOP, SAFE_BOTTOM), kind="rank1" if last else "rank2"))
+        scenes.append(Scene(4.4, _stack(items, SAFE_TOP, SAFE_BOTTOM, MID), kind="rank1" if last else "rank2"))
 
     items = [
         (kw_img(kw, 260), 0.0, "pop", 40),
@@ -181,7 +197,7 @@ def build_am(seed: int):
         (logo_plain(90), 0.75, "fade", 20),
         (text_img(ACCOUNT, 50, 700, GRAY, shadow=False), 0.85, "fade", 0),
     ]
-    scenes.append(Scene(2.8, _stack(items, SAFE_TOP, SAFE_BOTTOM), kind="outro"))
+    scenes.append(Scene(2.8, _stack(items, SAFE_TOP, SAFE_BOTTOM, MID), kind="outro"))
 
     cap = "\n".join([
         f"{kw} 꿈 중에 {pay}은 따로 있습니다.",
@@ -204,7 +220,7 @@ def outro(kw: str) -> Scene:
         (logo_plain(90), 0.75, "fade", 20),
         (text_img(ACCOUNT, 50, 700, GRAY, shadow=False), 0.85, "fade", 0),
     ]
-    return Scene(2.8, _stack(items, SAFE_TOP, SAFE_BOTTOM), kind="outro")
+    return Scene(2.8, _stack(items, SAFE_TOP, SAFE_BOTTOM, MID), kind="outro")
 
 
 def build_pm(seed: int):
@@ -223,9 +239,9 @@ def build_pm(seed: int):
         x += im.width + 30
     els = _stack([(kw_img(q.keyword, 300), -1.0, "fade", 36),
                   (para(q.title, 86, PW, 900, INK, lh=1.3, max_lines=3, center=True), -1.0, "fade", 50),
-                  (choices, -1.0, "fade", 0)], SAFE_TOP, SAFE_BOTTOM - 300)
+                  (choices, -1.0, "fade", 0)], SAFE_TOP, SAFE_BOTTOM - 300, MID)
     for k, num in enumerate(("3", "2", "1")):
-        els.append(El(text_img(num, 220, 900, VIO, shadow=False), CX, SAFE_BOTTOM - 330, 1.1 + k * 0.9, "stamp", 0.25,
+        els.append(El(text_img(num, 220, 900, VIO, shadow=False), MID, SAFE_BOTTOM - 330, 1.1 + k * 0.9, "stamp", 0.25,
                       t1=1.1 + (k + 1) * 0.9 - 0.05))
     scenes.append(Scene(3.9, els, kind="hook"))
 
@@ -236,7 +252,7 @@ def build_pm(seed: int):
         (para(q.title, 46, PW, 700, GRAY, max_lines=2, center=True, kind="sans"), 0.2, "up", 44),
         (panel([para(q.text, 60, PW - 104, 600, (40, 40, 50), lh=1.55, max_lines=6)], bg), 0.4, "up", 0),
     ]
-    scenes.append(Scene(5.2, _stack(items, SAFE_TOP, SAFE_BOTTOM), kind="warn" if q.label == "흉몽" else "rank1"))
+    scenes.append(Scene(5.2, _stack(items, SAFE_TOP, SAFE_BOTTOM, MID), kind="warn" if q.label == "흉몽" else "rank1"))
 
     # 같은 키워드 꿈 더
     for d in bonus:
@@ -248,7 +264,7 @@ def build_pm(seed: int):
             (para(d.title, 76, PW, 900, INK, lh=1.3, max_lines=3, center=True), 0.2, "up", 50),
             (panel([para(d.text, 54, PW - 104, 600, (40, 40, 50), lh=1.55, max_lines=5)], bg), 0.5, "up", 0),
         ]
-        scenes.append(Scene(4.2, _stack(items, SAFE_TOP, SAFE_BOTTOM), kind="rank2"))
+        scenes.append(Scene(4.2, _stack(items, SAFE_TOP, SAFE_BOTTOM, MID), kind="rank2"))
     scenes.append(outro(q.keyword))
 
     cap = "\n".join([
