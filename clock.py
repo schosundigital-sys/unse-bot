@@ -27,7 +27,6 @@ SLOTS = [
     ("dream.yml", "am", "08:30", 0, "dream_"),
     ("post.yml", "weekly", "12:00", 0, ""),     # 일요일만 (ONLY 참고)
     ("post.yml", "evening", "17:30", 1, ""),
-    ("dream.yml", "pm", "22:00", 0, "dream_"),
 ]
 ONLY = {"weekly": 6}                 # 특정 요일에만 나가는 슬롯 (월=0 … 일=6)
 LEAD = dt.timedelta(minutes=20)      # 게시 몇 분 전에 실행시킬지 (영상 만들 시간)

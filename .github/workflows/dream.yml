@@ -11,17 +11,13 @@ on:
     - cron: "27 22 * * *"   # 07:27
     - cron: "7 23 * * *"    # 08:07
     - cron: "17 0 * * *"    # 09:17 백업
-    - cron: "37 10 * * *"   # 19:37 KST → 22:00 꿈 퀴즈
-    - cron: "17 11 * * *"   # 20:17
-    - cron: "57 11 * * *"   # 20:57
-    - cron: "37 12 * * *"   # 21:37
-    - cron: "47 13 * * *"   # 22:47 백업
+    # 22:00 꿈 퀴즈는 2026-12-17 에 뺌 (댓글 반응 없음). 되살리려면 예약 5줄과 아래 options 의 pm, clock.py 의 pm 줄을 되돌림.
   workflow_dispatch:
     inputs:
       slot:
-        description: "am = 길몽 모음, pm = 꿈 퀴즈"
+        description: "am = 길몽 모음 (pm 꿈 퀴즈는 뺌)"
         type: choice
-        options: [am, pm]
+        options: [am]
         default: am
       publish:
         description: "인스타그램에 실제로 게시"
@@ -87,7 +83,6 @@ jobs:
           EV="${{ github.event_name }}"
           case "$(echo "${{ github.event.schedule }}" | cut -d' ' -f2)" in
             21|22|23|0) slot=am ;;
-            10|11|12|13) slot=pm ;;
             *) slot="${{ inputs.slot }}" ;;
           esac
           case "$slot" in pm) plan=22:00 ;; *) plan=08:30 ;; esac
