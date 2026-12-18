@@ -16,14 +16,16 @@ on:
     - cron: "27 7 * * *"    # 16:27
     - cron: "7 8 * * *"     # 17:07
     - cron: "17 9 * * *"    # 18:17 백업
-    - cron: "13 1 * * 0"    # 일요일 10:13 KST → 12:00 다음 주 운세 날씨 + 달력
-    - cron: "13 2 * * 0"    # 일요일 11:13
+    - cron: "13 1 * * *"    # 10:13 KST → 12:00 연애 카드뉴스
+    - cron: "13 2 * * *"    # 11:13
+    - cron: "13 10 * * 0"   # 일요일 19:13 KST → 21:00 다음 주 운세 날씨 + 달력
+    - cron: "13 11 * * 0"   # 일요일 20:13
   workflow_dispatch:
     inputs:
       slot:
         description: "게시할 슬롯 (reel = 오늘의 운세 릴스만)"
         type: choice
-        options: [morning, evening, weekly, reel]
+        options: [morning, love, evening, weekly, reel]
         default: morning
       publish:
         description: "인스타그램에 실제로 게시"
@@ -89,10 +91,11 @@ jobs:
           case "$(echo "${{ github.event.schedule }}" | cut -d' ' -f2)" in
             19|20|21|22) slot=morning ;;
             6|7|8|9) slot=evening ;;
-            1|2) slot=weekly ;;
+            1|2) slot=love ;;
+            10|11) slot=weekly ;;
             *) slot="${{ inputs.slot }}" ;;
           esac
-          case "$slot" in evening) plan=17:30 ;; weekly) plan=12:00 ;; *) plan=07:00 ;; esac
+          case "$slot" in evening) plan=17:30 ;; weekly) plan=21:00 ;; love) plan=12:00 ;; *) plan=07:00 ;; esac
           if [ "$EV" = "schedule" ]; then publish=true; wait=$plan
           else publish="${{ inputs.publish }}"; wait="${{ inputs.wait }}"; fi
           # 예약(schedule) 실행은 GitHub 사정으로 몇 시간씩 늦게 시작되기도 함.
@@ -128,6 +131,7 @@ jobs:
                      [ -f "posted/${today}-reel.json" ] || reel=false ;;
             evening) [ -f "posted/${tomorrow}-evening.json" ] || card=false ;;
             weekly)  [ -f "posted/${today}-weekly.json" ] || card=false ;;
+            love)    [ -f "posted/${today}-love.json" ] || card=false ;;
             reel)    [ -f "posted/${today}-reel.json" ] || reel=false ;;
           esac
           if [ "${{ inputs.force }}" = "true" ]; then

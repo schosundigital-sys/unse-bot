@@ -50,8 +50,17 @@ def set_theme(name: str) -> None:
     T = THEMES[name]
 
 
-@lru_cache(maxsize=None)
+# 고딕은 페이퍼로지(OFL, assets/fonts). 굵기별 파일이 따로 있고, 노토보다 굵게 보여서 한 단계 낮춰 씀
+PAPERLOGY = {900: "8ExtraBold", 800: "7Bold", 700: "6SemiBold", 600: "5Medium"}
+
+
+@lru_cache(maxsize=512)
 def font(kind: str, size: int, weight: int = 400) -> ImageFont.FreeTypeFont:
+    if kind != "serif":
+        name = PAPERLOGY.get(min(900, max(600, round(weight / 100) * 100)) if weight >= 550 else 0, "4Regular")
+        pl = ROOT / "assets" / "fonts" / f"Paperlogy-{name}.ttf"
+        if pl.exists():
+            return ImageFont.truetype(str(pl), size)
     f = ImageFont.truetype(str(FONT_SERIF if kind == "serif" else FONT_SANS), size)
     try:
         f.set_variation_by_axes([weight])

@@ -2,8 +2,9 @@
 실제 실행 시각은 .github/workflows/post.yml 의 cron(UTC)이 정합니다.
   morning : 매일 07:00 KST  오늘의 운세 날씨 (weather.py – 12띠를 맑음·구름 조금·흐림·비로 나눈 5장)
   evening : 매일 17:30 KST  내일은 이렇게 해보세요 (advice.py – 띠별 대인운·처세 7장, 자체 규칙)
-  weekly  : 일요일 12:00 KST  다음 주 운세 날씨 + 달력 (weekly.py – 2장)
-  (그 밖에 매일 07:00 운세 릴스, 08:30 꿈해몽 릴스. 시각은 clock.py)
+  love    : 매일 12:00 KST  연애 카드뉴스 (share_card.py – 월·목·일 테스트, 화·금 타로, 수 궁합, 토 연애 행동)
+  weekly  : 일요일 21:00 KST  다음 주 운세 날씨 + 달력 (weekly.py – 2장)
+  (그 밖에 매일 07:00 운세 릴스. 시각은 clock.py. 08:30 꿈해몽 릴스는 2026-12-18 에 뺌)
 """
 
 SLOTS = {
@@ -19,6 +20,7 @@ SLOTS = {
         title="내일의 운세", subtitle="띠별 운세",
         theme="navy",    # (kind="zodiac" 일 때만 쓰임)
     ),
+    "love": dict(day_offset=0, kind="love", title="연애 카드뉴스"),
     "weekly": dict(day_offset=0, kind="weekly", title="다음 주 운세 날씨와 달력"),
 }
 

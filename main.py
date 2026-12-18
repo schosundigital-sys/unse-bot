@@ -32,6 +32,10 @@ def build(slot_name: str, base: date) -> tuple[list[Path], str, date]:
         import weekly
         files, cap = weekly.build(d, ROOT / "out" / d.isoformat() / slot_name)
         return files, cap, d
+    if slot["kind"] == "love":     # 낮 12시: 매일 바뀌는 연애 카드뉴스 (share_card.py – 테스트·타로·궁합·연애 행동)
+        import share_card
+        files, cap = share_card.build(d, ROOT / "out" / d.isoformat() / slot_name)
+        return files, cap, d
     if slot["kind"] == "advice":   # 내일은 이렇게 해보세요 (advice.py) – 운세 사이트를 쓰지 않는 자체 규칙
         import advice
         files, cap = advice.build(d, ROOT / "out" / d.isoformat() / slot_name)
