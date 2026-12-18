@@ -238,7 +238,11 @@ def build_love(name: str, seed: int):
     for c in s["체크"][:5]:
         row = Image.new("RGBA", (IN, 84), (0, 0, 0, 0))
         ImageDraw.Draw(row).rounded_rectangle([0, 14, 54, 68], radius=14, outline=(*TEAL, 255), width=5)
-        t = text_img(c, 50, 700, INK, shadow=False)
+        size = 50
+        t = text_img(c, size, 700, INK, shadow=False)
+        while t.width > IN - 84 and size > 34:   # 긴 항목은 글자를 줄여 한 줄에 맞춤
+            size -= 2
+            t = text_img(c, size, 700, INK, shadow=False)
         row.alpha_composite(t, (84, (84 - t.height) // 2))
         rows.append(row)
     items = [
