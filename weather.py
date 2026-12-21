@@ -140,6 +140,7 @@ def build(d: date, out: Path) -> tuple[list[Path], str]:
         f"{R.date_label(d)} 오늘의 운세 날씨",
         f"오늘 맑음은 {sunny}!",
         "내 띠의 날씨를 찾고, 옆으로 넘겨 풀이를 확인해 보세요.",
+        "댓글에 내 띠와 오늘 날씨를 남겨 보세요. 예) 토끼띠 맑음",
         "",
         TAGS,
     ])

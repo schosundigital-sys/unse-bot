@@ -6,7 +6,7 @@ on:
     # 게시 2시간 반 전부터 40분 간격으로 여러 번 걸어 둡니다 (정각 :00은 몰려서 더 늦으므로 피함).
     # 먼저 시작된 실행이 정각까지 기다렸다 게시하고, 나머지는 이미 게시된 걸 보고 바로 끝납니다.
     # 게시 시각보다 2시간 넘게 늦게 시작된 실행은 엉뚱한 시각 게시를 막기 위해 건너뜁니다.
-    - cron: "33 19 * * *"   # 04:33 KST → 07:00 오늘의 운세 + 릴스
+    - cron: "33 19 * * *"   # 04:33 KST → 07:00 오늘의 운세
     - cron: "13 20 * * *"   # 05:13
     - cron: "53 20 * * *"   # 05:53
     - cron: "33 21 * * *"   # 06:33
@@ -127,8 +127,8 @@ jobs:
             exit 0
           fi
           case "$SLOT" in
-            morning) [ -f "posted/${today}-morning.json" ] || card=false
-                     [ -f "posted/${today}-reel.json" ] || reel=false ;;
+            # 운세 릴스는 2026-12-21 부터 자동 게시에서 뺌 (조회수 저조). 수동으로 slot=reel 을 고르면 나감
+            morning) [ -f "posted/${today}-morning.json" ] || card=false ;;
             evening) [ -f "posted/${tomorrow}-evening.json" ] || card=false ;;
             weekly)  [ -f "posted/${today}-weekly.json" ] || card=false ;;
             love)    [ -f "posted/${today}-love.json" ] || card=false ;;
@@ -136,7 +136,7 @@ jobs:
           esac
           if [ "${{ inputs.force }}" = "true" ]; then
             [ "$SLOT" != "reel" ] && card=false
-            [ "$SLOT" = "morning" ] || [ "$SLOT" = "reel" ] && reel=false
+            [ "$SLOT" = "reel" ] && reel=false
           fi
           echo "카드 건너뜀=$card / 릴스 건너뜀=$reel"
           echo "card_skip=$card" >> "$GITHUB_OUTPUT"

@@ -264,6 +264,7 @@ def build(d: date, out: Path) -> tuple[list[Path], str]:
         f"{R.date_label(d)} 내일은 이렇게 해보세요",
         f"내일 사람 일이 잘 풀리는 띠는 {good}." if good else "",
         "내 띠를 찾고, 옆으로 넘겨 누구와 무슨 일이 있을지 확인해 보세요.",
+        "댓글에 내 띠를 남겨 주세요. 같은 띠끼리 내일 계획을 나눠 보세요.",
     ] if x] + ["", TAGS])
     (out / "caption.txt").write_text(cap, encoding="utf-8")
     return files, cap
