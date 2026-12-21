@@ -29,6 +29,7 @@ SLOTS = [
     ("post.yml", "weekly", "21:00", 0, ""),     # 일요일만 (ONLY 참고)
 ]
 SINCE = {"love": dt.date(2026, 12, 19)}   # 이 날짜부터 나가는 슬롯 (연결한 당일 늦은 보충 게시 방지)
+UNTIL = {"evening": dt.date(2026, 12, 21)}  # 이 날짜까지만 나가는 슬롯 (저녁 게시는 신년 종합편을 끝으로 중단)
 ONLY = {"weekly": 6}                 # 특정 요일에만 나가는 슬롯 (월=0 … 일=6)
 LEAD = dt.timedelta(minutes=20)      # 게시 몇 분 전에 실행시킬지 (영상 만들 시간)
 RUN = dt.timedelta(hours=5, minutes=30)
@@ -83,7 +84,7 @@ def main() -> None:
     # 1) 놓친 게시 보충 / 이미 준비 시간 안에 들어온 게시는 바로 실행
     for day in (today - dt.timedelta(days=1), today):
         for s in SLOTS:
-            if ONLY.get(s[1], day.weekday()) != day.weekday() or day < SINCE.get(s[1], day):
+            if ONLY.get(s[1], day.weekday()) != day.weekday() or day < SINCE.get(s[1], day) or day > UNTIL.get(s[1], day):
                 continue
             t = at(day, s[2])
             if t - LEAD <= now < t + CATCHUP and not posted(day, s):
@@ -94,7 +95,7 @@ def main() -> None:
     plan = []
     for day in (today, today + dt.timedelta(days=1)):
         for s in SLOTS:
-            if ONLY.get(s[1], day.weekday()) != day.weekday() or day < SINCE.get(s[1], day):
+            if ONLY.get(s[1], day.weekday()) != day.weekday() or day < SINCE.get(s[1], day) or day > UNTIL.get(s[1], day):
                 continue
             fire = at(day, s[2]) - LEAD
             if now < fire < end:

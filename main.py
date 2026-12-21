@@ -36,6 +36,10 @@ def build(slot_name: str, base: date) -> tuple[list[Path], str, date]:
         import share_card
         files, cap = share_card.build(d, ROOT / "out" / d.isoformat() / slot_name)
         return files, cap, d
+    if slot["kind"] == "newyear":  # 2027 신년 띠별 운세 종합편 (newyear.py). 2026-12-21 저녁 한 번만 나감
+        import newyear
+        files, cap = newyear.build(d, ROOT / "out" / d.isoformat() / slot_name)
+        return files, cap, d
     if slot["kind"] == "advice":   # 내일은 이렇게 해보세요 (advice.py) – 운세 사이트를 쓰지 않는 자체 규칙
         import advice
         files, cap = advice.build(d, ROOT / "out" / d.isoformat() / slot_name)

@@ -1,7 +1,8 @@
 """하루 게시 슬롯 설정.
 실제 실행 시각은 .github/workflows/post.yml 의 cron(UTC)이 정합니다.
   morning : 매일 07:00 KST  오늘의 운세 날씨 (weather.py – 12띠를 맑음·구름 조금·흐림·비로 나눈 5장)
-  evening : 매일 17:30 KST  내일은 이렇게 해보세요 (advice.py – 띠별 대인운·처세 7장, 자체 규칙)
+  evening : 2026-12-21 17:30 에 신년 띠별 운세 종합편(newyear.py) 한 번만. 매일 나가던 "내일은 이렇게 해보세요"(advice.py)는
+            2026-12-21 에 끝냄 – 처세 한 줄만 아침 운세 날씨에 들어감. 되살리려면 kind="advice" + clock.py UNTIL 삭제
   love    : 매일 12:00 KST  연애 카드뉴스 (share_card.py – 월·목·일 테스트, 화·금 타로, 수 궁합, 토 연애 행동)
   weekly  : 일요일 21:00 KST  다음 주 운세 날씨 + 달력 (weekly.py – 2장)
   (07:00 운세 릴스는 2026-12-21, 08:30 꿈해몽 릴스는 2026-12-18 에 자동 게시에서 뺌. 시각은 clock.py)
@@ -15,7 +16,7 @@ SLOTS = {
         theme="hanji",   # (kind="yearly" 일 때만 쓰임)
     ),
     "evening": dict(
-        day_offset=1, kind="advice",   # 예전 띠별 운세 카드로 되돌리려면 kind="zodiac"
+        day_offset=1, kind="newyear",  # "내일은 이렇게 해보세요"는 kind="advice", 예전 띠별 운세 카드는 kind="zodiac"
         zodiacs=range(0, 12), per_card=3,
         title="내일의 운세", subtitle="띠별 운세",
         theme="navy",    # (kind="zodiac" 일 때만 쓰임)

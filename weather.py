@@ -89,7 +89,7 @@ def cover(d: date, groups) -> Image.Image:
     return img
 
 
-def _detail(d: date, k: int, zs, page: str, s: float):
+def _detail(d: date, k: int, zs, page: str, s: float, tips=None):
     lab, _, bg, col = GROUPS[k]
     img = Image.new("RGB", (W, H), WHITE)
     dr = ImageDraw.Draw(img)
@@ -116,25 +116,46 @@ def _detail(d: date, k: int, zs, page: str, s: float):
                 dr.text((M + cx, y), ln, font=ft, fill=(50, 50, 58))
                 y += int(40 * s)
             y += int(6 * s)
-        y += int(26 * s)
+        if tips:  # 처세 한 줄 (advice.py 의 64괘 문장). 칸 바탕색 띠 안에 넣음
+            ft, fl = F(int(28 * s), 700), F(int(24 * s), 900)
+            lab = "이렇게 해보세요"
+            lw = int(fl.getlength(lab)) + int(26 * s)
+            lines = R.wrap(tips[z.name], ft, W - 2 * M - lw - int(56 * s))
+            bh = int(40 * s) * len(lines) + int(30 * s)
+            y += int(8 * s)
+            dr.rounded_rectangle([M, y, W - M, y + bh], radius=int(24 * s), fill=bg)
+            dr.text((M + int(28 * s), y + int(15 * s) + int(20 * s)), lab, font=fl, fill=col, anchor="lm")
+            for i, ln in enumerate(lines):
+                dr.text((M + int(28 * s) + lw, y + int(15 * s) + int(20 * s) + i * int(40 * s)), ln, font=ft, fill=INK, anchor="lm")
+            y += bh
+        y += int(30 * s)
     dr.text((M, H - 70), R.ACCOUNT, font=F(24, 500), fill=(130, 130, 135))
     dr.text((W - M, H - 70), page, font=F(24, 700), fill=(130, 130, 135), anchor="ra")
     return img, y
 
 
-def detail(d: date, k: int, zs, page: str) -> Image.Image:
+def detail(d: date, k: int, zs, page: str, tips=None) -> Image.Image:
     s = 1.15  # 한 장에 들어가는 가장 큰 글자 크기를 찾음
-    while s > 0.6 and _detail(d, k, zs, page, s)[1] > H - 96 + int(26 * s):
+    while s > 0.6 and _detail(d, k, zs, page, s, tips)[1] > H - 96 + int(30 * s):
         s -= 0.03
-    return _detail(d, k, zs, page, s)[0]
+    return _detail(d, k, zs, page, s, tips)[0]
+
+
+def tips_for(d: date, groups) -> dict:
+    """띠 이름 → 처세 한 줄. 맑음은 나서도 되는 날(A), 비는 삼가는 날(S)로 보고 문장을 고름."""
+    import advice
+    ij = advice.iljin(d)
+    names = [n for n, _ in fortune.ZODIAC]
+    return {z.name: advice.cheose(ij, names.index(z.name), "ANNS"[k])["글"] for k in range(4) for z in groups[k]}
 
 
 def build(d: date, out: Path) -> tuple[list[Path], str]:
     ranked = hook.rank(fortune.fetch(d), seed=d.toordinal())
     groups = [[r.z for r in ranked[k * 3:k * 3 + 3]] for k in range(4)]
     files = [R.save(cover(d, groups), out / "01.jpg")]
+    tips = tips_for(d, groups)
     for k in range(4):
-        files.append(R.save(detail(d, k, groups[k], f"{k + 2} / 5"), out / f"{k + 2:02d}.jpg"))
+        files.append(R.save(detail(d, k, groups[k], f"{k + 2} / 5", tips), out / f"{k + 2:02d}.jpg"))
     sunny = "·".join(z.name for z in groups[0])
     cap = "\n".join([
         f"{R.date_label(d)} 오늘의 운세 날씨",

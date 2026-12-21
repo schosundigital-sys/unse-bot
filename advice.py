@@ -98,6 +98,14 @@ def reading(ij: str, z: int) -> dict:
     return dict(띠=TTI[z], 기류_뜻=GIRYU[gi][0], 등급=GIRYU[gi][1], 상대=SANGDAE[sd], 대인운=dae, 처세=che)
 
 
+def cheose(ij: str, z: int, mood: str) -> dict:
+    """처세 한 줄만 따로 (아침 운세 날씨에 붙임). mood: 그날 그 띠의 분위기 A(나서도 됨)·N·S(삼감)."""
+    che = dict(texts()["처세"][gwe(ij, z)])
+    if (che["성향"] == "S" and mood != "S") or (che["성향"] == "A" and mood == "S"):
+        che["글"] = che["대체글"]
+    return che
+
+
 # ── 그림 ────────────────────────────────────────────────────────────────
 def S(size: int, weight: int = 400):
     return R.font("sans", size, weight)
