@@ -1,0 +1,43 @@
+name: 인스타 인사이트 수집
+
+# 매일 09:17 KST 에 자동 수집. 급할 때는 insights-request 브랜치에 push 하거나 수동 실행.
+# 결과는 암호화해서 insights-data 브랜치에 저장 (저장소가 공개라서).
+on:
+  schedule:
+    - cron: "17 0 * * *"    # 09:17 KST
+  push:
+    branches: [insights-request]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  collect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - name: 수집
+        env:
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          GRAPH_HOST: ${{ vars.GRAPH_HOST }}
+          GRAPH_VERSION: ${{ vars.GRAPH_VERSION }}
+        run: python insights/collect.py /tmp/report.json
+      - name: 암호화해서 insights-data 브랜치에 저장
+        run: |
+          mkdir -p /tmp/enc && cd /tmp/enc
+          openssl rand -hex 32 > /tmp/k
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in /tmp/report.json -out report.json.enc -pass file:/tmp/k
+          openssl pkeyutl -encrypt -pubin -inkey "$GITHUB_WORKSPACE/insights/public.pem" \
+            -pkeyopt rsa_padding_mode:oaep -in /tmp/k -out key.enc
+          rm -f /tmp/k /tmp/report.json
+          git init -q -b insights-data
+          git -c user.name="unse-bot" -c user.email="unse-bot@users.noreply.github.com" add .
+          git -c user.name="unse-bot" -c user.email="unse-bot@users.noreply.github.com" commit -qm "insights $(date -u +%FT%TZ)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" insights-data
