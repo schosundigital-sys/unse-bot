@@ -11,8 +11,12 @@ on:
     - cron: "53 20 * * *"   # 05:53
     - cron: "33 21 * * *"   # 06:33
     - cron: "47 22 * * *"   # 07:47 백업
-    - cron: "13 1 * * *"    # 10:13 KST → 12:00 연애 카드뉴스
-    - cron: "13 2 * * *"    # 11:13
+    - cron: "7 6 * * *"     # 15:07 KST → 17:30 내일은 이렇게 해보세요
+    - cron: "47 6 * * *"    # 15:47
+    - cron: "27 7 * * *"    # 16:27
+    - cron: "7 8 * * *"     # 17:07
+    - cron: "17 9 * * *"    # 18:17 백업
+    # 12:00 연애 카드뉴스 예약은 2026-12-23 에 뺌 (수동 실행 slot=love 는 가능)
     - cron: "13 10 * * 0"   # 일요일 19:13 KST → 21:00 다음 주 운세 날씨 + 달력
     - cron: "13 11 * * 0"   # 일요일 20:13
   workflow_dispatch:
@@ -85,7 +89,7 @@ jobs:
           EV="${{ github.event_name }}"
           case "$(echo "${{ github.event.schedule }}" | cut -d' ' -f2)" in
             19|20|21|22) slot=morning ;;
-            1|2) slot=love ;;
+            6|7|8|9) slot=evening ;;
             10|11) slot=weekly ;;
             *) slot="${{ inputs.slot }}" ;;
           esac
