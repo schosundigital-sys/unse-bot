@@ -89,6 +89,33 @@ def main() -> None:
          "reach,views,accounts_engaged,total_interactions,likes,comments,shares,saves",
          "reach,accounts_engaged,total_interactions"],
         period="day", metric_type="total_value", since=since, until=until)
+    # 최근 30일 조회수·도달을 팔로워/비팔로워, 게시물 종류로 나눔 (게시물이 팔로워 밖으로 나가는지 확인)
+    report["split_30d"] = {}
+    for metric, bd in (("views", "follow_type"), ("reach", "follow_type"), ("views", "media_product_type"),
+                       ("reach", "media_product_type"), ("total_interactions", "media_product_type")):
+        try:
+            body = get(f"{uid}/insights", metric=metric, period="day", metric_type="total_value",
+                       breakdown=bd, since=since, until=until)
+            res = body["data"][0]["total_value"]["breakdowns"][0]["results"]
+            report["split_30d"][f"{metric}|{bd}"] = {"/".join(r["dimension_values"]): r["value"] for r in res}
+        except Exception as e:
+            report["split_30d"][f"{metric}|{bd}"] = {"error": str(e)[:200]}
+    # 광고 계정 월별 집행 (2024~25년 조회수가 광고·홍보하기 덕이었는지 확인). 토큰에 광고 계정이 없으면 빈 목록
+    report["ads"] = []
+    try:
+        for acc in get("me/adaccounts", fields="account_id,name,amount_spent,currency", limit=50).get("data", []):
+            item = dict(acc, monthly=[])
+            for y in (2024, 2025, 2026):
+                try:
+                    body = get(f"{acc['id']}/insights", fields="spend,impressions,reach", time_increment="monthly",
+                               time_range=json.dumps({"since": f"{y}-01-01", "until": f"{y}-12-31"}), limit=50)
+                    item["monthly"] += [{k: d.get(k) for k in ("date_start", "spend", "impressions", "reach")}
+                                        for d in body.get("data", [])]
+                except Exception as e:
+                    item["monthly"].append({"error": f"{y}: {str(e)[:160]}"})
+            report["ads"].append(item)
+    except Exception as e:
+        report["ads"] = [{"error": str(e)[:200]}]
     report["audience"] = {}
     for bd in ("age", "gender", "city"):
         report["audience"][bd] = get_breakdown(uid, bd)
