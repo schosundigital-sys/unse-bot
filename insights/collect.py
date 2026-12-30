@@ -44,20 +44,6 @@ def get(path: str, **params) -> dict:
     raise RuntimeError(msg)
 
 
-ADS_VER = "v27.0"  # 광고 API 는 최신 버전만 받음
-
-
-def get_ver(path: str, **params) -> dict:
-    """버전을 지정한 호출 (광고 API, 홍보 여부 확인용)."""
-    params["access_token"] = TOKEN
-    r = requests.get(f"https://graph.facebook.com/{ADS_VER}/{path}", params=params, timeout=60)
-    body = r.json() if r.content else {}
-    if r.ok and "error" not in body:
-        return body
-    err = body.get("error", {})
-    raise ValueError(f"{path}: {err.get('code')} {err.get('message', r.text[:200])}")
-
-
 def split(uid: str, metric: str, bd: str, since: int, until: int) -> dict:
     """계정 지표 하나를 기준(팔로워 여부·게시물 종류)으로 나눈 합계."""
     try:
@@ -119,14 +105,38 @@ def main() -> None:
              ("reach", "media_product_type"), ("total_interactions", "media_product_type"),
              ("views", "media_product_type,follow_type"), ("follows_and_unfollows", "follow_type"))
     report["split_30d"] = {f"{m}|{bd}": split(uid, m, bd, since, until) for m, bd in PAIRS}
-    # 릴스를 올리던 기간과 끊은 뒤를 따로 (KST 자정 기준)
+    # 최근 7일과 그 전 7일을 같은 기준으로 (KST 자정 기준, 오늘은 빼고 어제까지)
     kst = timezone(timedelta(hours=9))
+    today = now.astimezone(kst).replace(hour=0, minute=0, second=0, microsecond=0)
     report["split_windows"] = {}
-    for name, d0, d1 in (("릴스 운영 12/01~12/17", datetime(2026, 12, 1, tzinfo=kst), datetime(2026, 12, 18, tzinfo=kst)),
-                         ("릴스 중단 12/22~12/29", datetime(2026, 12, 22, tzinfo=kst), datetime(2026, 12, 30, tzinfo=kst))):
+    for name, d0, d1 in (("최근 7일", today - timedelta(days=7), today),
+                         ("그 전 7일", today - timedelta(days=14), today - timedelta(days=7))):
         w0, w1 = int(d0.timestamp()), int(d1.timestamp())
         report["split_windows"][name] = {f"{m}|{bd}": split(uid, m, bd, w0, w1) for m, bd in PAIRS}
-        report["split_windows"][name]["days"] = (d1 - d0).days
+        report["split_windows"][name].update(days=7, since=d0.date().isoformat(), until=(d1 - timedelta(days=1)).date().isoformat())
+    # 목표 지표: 게시물 종류별 월 조회수 (이번 달 1일~어제, 지난달 전체). API 한도 때문에 15일씩 끊어서 더함
+    month0 = today.replace(day=1)
+    prev0 = (month0 - timedelta(days=1)).replace(day=1)
+    report["views_month"] = {}
+    for name, d0, d1 in (("이번 달", month0, today), ("지난달", prev0, month0)):
+        total: dict = {}
+        cur = d0
+        while cur < d1:
+            nxt = min(cur + timedelta(days=15), d1)
+            part = split(uid, "views", "media_product_type", int(cur.timestamp()), int(nxt.timestamp()))
+            for k, v in part.items():
+                total[k] = v if k == "error" else total.get(k, 0) + v
+            cur = nxt
+        report["views_month"][name] = dict(total, since=d0.date().isoformat(), until=(d1 - timedelta(days=1)).date().isoformat(),
+                                           days=(d1 - d0).days)
+    # 하루 단위 조회수 (최근 14일): 게시물 종류별, 팔로워 여부별
+    report["views_daily"] = []
+    for i in range(14, 0, -1):
+        d0 = today - timedelta(days=i)
+        w0, w1 = int(d0.timestamp()), int((d0 + timedelta(days=1)).timestamp())
+        report["views_daily"].append({"date": d0.date().isoformat(),
+                                      "type": split(uid, "views", "media_product_type", w0, w1),
+                                      "follow": split(uid, "views", "follow_type", w0, w1)})
     # 팔로워가 접속해 있는 시간대 (게시 시각 판단용). 시간 키의 기준 시간대는 응답 그대로 저장
     try:
         o0, o1 = int((now - timedelta(days=8)).timestamp()), int((now - timedelta(days=1)).timestamp())
@@ -134,36 +144,6 @@ def main() -> None:
         report["online_followers"] = body.get("data", [{}])[0].get("values", [])
     except Exception as e:
         report["online_followers"] = {"error": str(e)[:200]}
-    # 광고 계정 월별 집행 (2024~25년 조회수가 광고·홍보하기 덕이었는지 확인). 토큰에 광고 계정이 없으면 빈 목록
-    report["ads"] = []
-    try:
-        for acc in get_ver("me/adaccounts", fields="account_id,name,amount_spent,currency,account_status", limit=50).get("data", []):
-            item = dict(acc, monthly=[], by_platform=[])
-            for y in (2024, 2025, 2026):
-                rng = json.dumps({"since": f"{y}-01-01", "until": f"{y}-12-31"})
-                try:
-                    body = get_ver(f"{acc['id']}/insights", fields="spend,impressions,reach", time_increment="monthly",
-                                   time_range=rng, limit=50)
-                    item["monthly"] += [{k: d.get(k) for k in ("date_start", "spend", "impressions", "reach")}
-                                        for d in body.get("data", [])]
-                    body = get_ver(f"{acc['id']}/insights", fields="spend,impressions,reach",
-                                   breakdowns="publisher_platform", time_range=rng, limit=50)
-                    item["by_platform"] += [dict(year=y, **{k: d.get(k) for k in ("publisher_platform", "spend", "impressions", "reach")})
-                                            for d in body.get("data", [])]
-                except Exception as e:
-                    item["monthly"].append({"error": f"{y}: {str(e)[:160]}"})
-            report["ads"].append(item)
-    except Exception as e:
-        report["ads"] = [{"error": str(e)[:200]}]
-    # 조회수는 크고 좋아요는 적던 과거 게시물이 홍보(광고)된 것이었는지 확인
-    report["boost_check"] = {}
-    for mid in ("17855652333302600", "17922020366987906", "18309856045166903", "18046991342479805",
-                "17946400172859325", "17981320274810467", "18071997073859519", "17946949937911228",
-                "18157941718730109", "17979660789177728"):
-        try:
-            report["boost_check"][mid] = get_ver(mid, fields="timestamp,like_count,boost_ads_list,boost_eligibility_info")
-        except Exception as e:
-            report["boost_check"][mid] = {"error": str(e)[:200]}
     report["audience"] = {}
     for bd in ("age", "gender", "city"):
         report["audience"][bd] = get_breakdown(uid, bd)
