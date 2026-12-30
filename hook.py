@@ -1,14 +1,23 @@
-"""릴스 훅용 띠 순위 – 운세 문장 속 좋은 말/나쁜 말을 세어 점수를 매깁니다 (무료, API 없음).
+"""릴스 훅·운세 날씨용 띠 순위.
 
-  TOP 3   : 점수가 가장 높은 띠 3개 (3위 → 2위 → 1위 순서로 공개)
-  주의 띠 : 점수가 가장 낮은 띠 1개
+  먼저 띠 총평 문장의 어조(data/summary_tone.json, 2 아주 좋음 ~ -2 아주 나쁨)로 줄을 세우고,
+  어조가 같은 띠끼리는 운세 문장 속 좋은 말/나쁜 말을 센 점수로 가립니다 (무료, API 없음).
+  총평은 카드에서 띠 이름 바로 아래 굵게 보이는 문장이라, 날씨 칸과 어긋나지 않게 어조를 가장 먼저 봅니다.
+
+  TOP 3   : 순위가 가장 높은 띠 3개 (3위 → 2위 → 1위 순서로 공개)
+  주의 띠 : 순위가 가장 낮은 띠 1개
   나머지  : 그 외 8개 띠 (띠 순서대로)
 """
 from __future__ import annotations
 
+import difflib
+import json
 import random
 import re
 from dataclasses import dataclass
+from datetime import date
+from functools import lru_cache
+from pathlib import Path
 
 from fortune import Zodiac
 
@@ -57,12 +66,51 @@ def _score(text: str) -> float:
     return s
 
 
+TONE_FILE = Path(__file__).parent / "data" / "summary_tone.json"
+# 어조 우선 순위는 2027-01-04(월) 날짜의 운세부터 적용. 12/27 에 이미 게시한 주간 달력(12/28~1/3)과
+# 매일 카드의 날씨가 어긋나지 않게 하려는 것으로, 그 주가 지나면 이 날짜 조건은 지워도 됩니다.
+TONE_FROM = date(2027, 1, 4).toordinal()
+
+
+def _key(text: str) -> str:
+    return re.sub(r"[^0-9A-Za-z가-힣]", "", text)
+
+
+@lru_cache(maxsize=1)
+def _tones() -> dict[str, int]:
+    try:
+        return {_key(k): int(v) for k, v in json.loads(TONE_FILE.read_text(encoding="utf-8")).items()}
+    except Exception as e:  # 사전을 못 읽어도 게시는 계속 (낱말 점수로 대신)
+        print(f"총평 어조 사전을 읽지 못했습니다: {e}")
+        return {}
+
+
+@lru_cache(maxsize=4096)
+def tone(summary: str) -> int:
+    """총평 문장의 어조: 2(아주 좋음) 1(좋음) 0(중립) -1(조심) -2(나쁨).
+
+    운세 사이트의 총평은 1,200개쯤 되는 정해진 문장이 돌아가며 나오므로 문장마다 미리 매겨 둔 값을 씁니다.
+    맞춤법 교정 등으로 글자가 조금 달라졌으면 가장 비슷한 문장의 값을, 처음 보는 문장이면 낱말 점수의 부호를 씁니다.
+    """
+    tones, k = _tones(), _key(summary)
+    if k in tones:
+        return tones[k]
+    near = difflib.get_close_matches(k, tones.keys(), n=1, cutoff=0.9)
+    if near:
+        return tones[near[0]]
+    s = _score(summary)
+    return 1 if s > 0 else -1 if s < 0 else 0
+
+
 def rank(zs: list[Zodiac], seed: int = 0) -> list[Ranked]:
+    """seed 는 그 운세의 날짜(date.toordinal()). 동점을 날짜별로 섞는 데와 TONE_FROM 판단에 씁니다."""
     rnd = random.Random(seed)
     out = []
     for z in zs:
         ys = [(y, t, _score(t)) for y, t in z.years]
-        total = _score(z.summary) * 2 + sum(s for *_, s in ys) + rnd.random() * 0.01  # 동점은 날짜별로 섞기
+        # 총평 어조가 한 단계 다르면 출생연도별 문장 점수로는 뒤집히지 않게 크게 벌림
+        lead = tone(z.summary) * 100 if seed >= TONE_FROM else 0
+        total = lead + _score(z.summary) * 2 + sum(s for *_, s in ys) + rnd.random() * 0.01  # 동점은 날짜별로 섞기
         best = max(ys, key=lambda r: r[2], default=None)
         worst = min(ys, key=lambda r: r[2], default=None)
         out.append(Ranked(z, total, best[:2] if best else None, worst[:2] if worst else None))
@@ -87,4 +135,4 @@ if __name__ == "__main__":
 
     d = date.fromisoformat(sys.argv[1]) if len(sys.argv) > 1 else date.today()
     for x in rank(fortune.fetch(d), d.toordinal()):
-        print(f"{x.score:6.1f} {x.z.name:5} | {x.z.summary[:40]} | best={x.best}")
+        print(f"{tone(x.z.summary):+d} {x.score:7.1f} {x.z.name:5} | {x.z.summary[:40]} | best={x.best}")

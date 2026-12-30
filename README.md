@@ -16,7 +16,7 @@ GitHub Actions에서 돌아가므로 PC가 꺼져 있어도 동작하며, 모든
 ## 구조
 - `fortune.py` 운세 페이지 수집·파싱
 - `render.py` 카드 이미지 생성 (1080×1350)
-- `hook.py` 운세 문장의 좋은 말·나쁜 말로 띠 순위 매기기 (릴스 훅)
+- `hook.py` 띠 순위 매기기 (운세 날씨·주간 달력·릴스 훅 공통). 띠 총평 문장의 어조(data/summary_tone.json, 문장 1,203개에 2~-2)를 먼저 보고, 같으면 좋은 말·나쁜 말 점수로 가림. 2027-01-04 운세부터 적용
 - `reel.py` 릴스 영상 생성 (1080×1920, ffmpeg)
 - `dream.py` 꿈해몽 데이터 수집(`python dream.py fetch` → data/dreams.json)·길몽/흉몽/태몽 분류·꿈 선택 (게시한 꿈은 posted/ 기록으로 제외)
 - `dream_reel.py` 꿈해몽 릴스 생성 (지금은 게시하지 않음)

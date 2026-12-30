@@ -44,6 +44,17 @@ def get(path: str, **params) -> dict:
     raise RuntimeError(msg)
 
 
+def split(uid: str, metric: str, bd: str, since: int, until: int) -> dict:
+    """계정 지표 하나를 기준(팔로워 여부·게시물 종류)으로 나눈 합계."""
+    try:
+        body = get(f"{uid}/insights", metric=metric, period="day", metric_type="total_value",
+                   breakdown=bd, since=since, until=until)
+        res = body["data"][0]["total_value"]["breakdowns"][0]["results"]
+        return {"/".join(r["dimension_values"]): r["value"] for r in res}
+    except Exception as e:
+        return {"error": str(e)[:200]}
+
+
 def try_metrics(path: str, sets: list[str], **extra) -> dict:
     """지표 묶음을 차례로 시도 (API 버전·게시물 종류마다 지원 지표가 달라서)."""
     for metrics in sets:
@@ -89,6 +100,50 @@ def main() -> None:
          "reach,views,accounts_engaged,total_interactions,likes,comments,shares,saves",
          "reach,accounts_engaged,total_interactions"],
         period="day", metric_type="total_value", since=since, until=until)
+    # 최근 30일 조회수·도달을 팔로워/비팔로워, 게시물 종류로 나눔 (게시물이 팔로워 밖으로 나가는지 확인)
+    PAIRS = (("views", "follow_type"), ("reach", "follow_type"), ("views", "media_product_type"),
+             ("reach", "media_product_type"), ("total_interactions", "media_product_type"),
+             ("views", "media_product_type,follow_type"), ("follows_and_unfollows", "follow_type"))
+    report["split_30d"] = {f"{m}|{bd}": split(uid, m, bd, since, until) for m, bd in PAIRS}
+    # 최근 7일과 그 전 7일을 같은 기준으로 (KST 자정 기준, 오늘은 빼고 어제까지)
+    kst = timezone(timedelta(hours=9))
+    today = now.astimezone(kst).replace(hour=0, minute=0, second=0, microsecond=0)
+    report["split_windows"] = {}
+    for name, d0, d1 in (("최근 7일", today - timedelta(days=7), today),
+                         ("그 전 7일", today - timedelta(days=14), today - timedelta(days=7))):
+        w0, w1 = int(d0.timestamp()), int(d1.timestamp())
+        report["split_windows"][name] = {f"{m}|{bd}": split(uid, m, bd, w0, w1) for m, bd in PAIRS}
+        report["split_windows"][name].update(days=7, since=d0.date().isoformat(), until=(d1 - timedelta(days=1)).date().isoformat())
+    # 목표 지표: 게시물 종류별 월 조회수 (이번 달 1일~어제, 지난달 전체). API 한도 때문에 15일씩 끊어서 더함
+    month0 = today.replace(day=1)
+    prev0 = (month0 - timedelta(days=1)).replace(day=1)
+    report["views_month"] = {}
+    for name, d0, d1 in (("이번 달", month0, today), ("지난달", prev0, month0)):
+        total: dict = {}
+        cur = d0
+        while cur < d1:
+            nxt = min(cur + timedelta(days=15), d1)
+            part = split(uid, "views", "media_product_type", int(cur.timestamp()), int(nxt.timestamp()))
+            for k, v in part.items():
+                total[k] = v if k == "error" else total.get(k, 0) + v
+            cur = nxt
+        report["views_month"][name] = dict(total, since=d0.date().isoformat(), until=(d1 - timedelta(days=1)).date().isoformat(),
+                                           days=(d1 - d0).days)
+    # 하루 단위 조회수 (최근 14일): 게시물 종류별, 팔로워 여부별
+    report["views_daily"] = []
+    for i in range(14, 0, -1):
+        d0 = today - timedelta(days=i)
+        w0, w1 = int(d0.timestamp()), int((d0 + timedelta(days=1)).timestamp())
+        report["views_daily"].append({"date": d0.date().isoformat(),
+                                      "type": split(uid, "views", "media_product_type", w0, w1),
+                                      "follow": split(uid, "views", "follow_type", w0, w1)})
+    # 팔로워가 접속해 있는 시간대 (게시 시각 판단용). 시간 키의 기준 시간대는 응답 그대로 저장
+    try:
+        o0, o1 = int((now - timedelta(days=8)).timestamp()), int((now - timedelta(days=1)).timestamp())
+        body = get(f"{uid}/insights", metric="online_followers", period="lifetime", since=o0, until=o1)
+        report["online_followers"] = body.get("data", [{}])[0].get("values", [])
+    except Exception as e:
+        report["online_followers"] = {"error": str(e)[:200]}
     report["audience"] = {}
     for bd in ("age", "gender", "city"):
         report["audience"][bd] = get_breakdown(uid, bd)
@@ -97,11 +152,13 @@ def main() -> None:
     media, url = [], f"{uid}/media"
     params = dict(fields="id,caption,media_type,media_product_type,timestamp,like_count,comments_count,permalink",
                   limit=100)
-    while url and len(media) < 1000:
+    cap = 60 if Path(__file__).with_name("QUICK").exists() else 1000
+    while url and len(media) < cap:
         body = get(url, **params) if not url.startswith("http") else requests.get(url, timeout=60).json()
         media.extend(body.get("data", []))
         url = body.get("paging", {}).get("next")
         params = {}
+    media = media[:cap]
     for m in media:
         reel = m.get("media_product_type") == "REELS"
         sets = (["reach,views,likes,comments,shares,saved,total_interactions,ig_reels_avg_watch_time,ig_reels_video_view_total_time",
